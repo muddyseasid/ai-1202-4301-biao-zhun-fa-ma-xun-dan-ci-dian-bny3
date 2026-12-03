@@ -9,8 +9,8 @@
 | M1 | 来源登记 | 按来源编号和修订号记录提交，隔离格式异常及同版冲突。 | `src/massmatch/certificate_feed/service.py`、`src/massmatch/certificate_feed/manifest.py` | `tests/test_intake.py` |
 | M2 | 在线发布 | 事务提交当前索引、词典与授权指纹。撤回与收紧授权跨回滚保留。 | `src/massmatch/mass_editions/service.py`、`src/massmatch/mass_editions/reconcile.py` | `tests/test_edition.py` |
 | M3 | 查询理解 | 按生效窗口解读词典，以原文字符区间提供改写证据。 | `src/massmatch/weight_lexicon/service.py`、`src/massmatch/weight_lexicon/rewrite.py` | `tests/test_query.py` |
-| M4 | 多路检索 | 先检验可见范围，再融合文本倒排与第二条检索路径。 | `src/massmatch/bench_lookup/service.py`、`src/massmatch/bench_lookup/postings.py` | `tests/test_recall.py` |
-| M5 | 业务裁决 | 把候选裁决为可接受或排除，记录业务依据和必要的数值。 | `src/massmatch/tolerance_gate/service.py`、`src/massmatch/tolerance_gate/gate_rules.py` | `tests/test_policy.py` |
+| M4 | 多路检索 | 先检验可见范围，再融合文本倒排、第二条检索路径，并在文本证据成员间枚举两枚凑等值组合。 | `src/massmatch/bench_lookup/service.py`、`src/massmatch/bench_lookup/postings.py`、`src/massmatch/bench_lookup/combinations.py` | `tests/test_recall.py`、`tests/test_combinations.py` |
+| M5 | 业务裁决 | 把候选裁决为可接受或排除，记录业务依据和必要的数值；单枚与两枚凑等值组合同池裁决，单枚优先。 | `src/massmatch/tolerance_gate/service.py`、`src/massmatch/tolerance_gate/gate_rules.py` | `tests/test_policy.py`、`tests/test_combinations.py` |
 | M6 | 线上事件 | 把停用、授权、观测和预约事件绑定在对象修订与生效时刻上。 | `src/massmatch/certificate_events/service.py`、`src/massmatch/certificate_events/fold.py` | `tests/test_events.py` |
 | M7 | 响应记录 | 记载查询序号与裁决，产生可对账的结果及操作证据。 | `src/massmatch/replacement_slip/service.py`、`src/massmatch/replacement_slip/present.py` | `tests/test_receipt.py` |
 
@@ -28,5 +28,8 @@
 | TRAP-50 | 两条召回路径分数级差过大 | 采用秩融合，缩放后排序一致 | `src/massmatch/bench_lookup/postings.py` | `tests/test_recall.py::TestRecall::test_rank_fusion_is_invariant_under_channel_scaling` |
 | TRAP-53 | 同批次其余请求有不同长度 | 按请求独立构造和裁决候选 | `src/massmatch/replacement_slip/service.py` | `tests/test_receipt.py::TestReceipt::test_mixed_batch_matches_single_request` |
 | TRAP-54 | 词典更新时旧检索条目被复用 | 联动更新各阶段版本与输入指纹 | `src/massmatch/mass_editions/service.py` | `tests/test_receipt.py::TestReceipt::test_revision_invalidates_every_stage_and_returns_from_new_process` |
+| TRAP-61 | 两枚组合的累计误差漏算扩展不确定度 | 按 `Σ(|bias|+uncertainty)` 核算，超容限以 `COMBINATION_TOLERANCE_UNPROVEN` 拒绝 | `src/massmatch/tolerance_gate/gate_rules.py` | `tests/test_combinations.py::TestPairCombinations::test_cumulative_error_above_tolerance_rejects_pair_including_uncertainty` |
+| TRAP-62 | 组合中任一成员停用、失权或检定到期 | 成员级可见性与证书核验不通过即整组退出清单 | `src/massmatch/bench_lookup/combinations.py`、`src/massmatch/tolerance_gate/gate_rules.py` | `tests/test_combinations.py::TestPairCombinations::test_live_block_event_drops_the_pair_end_to_end` |
+| TRAP-63 | 同修订号首次裸撤回被误判为内容冲突 | 在册且修订号匹配的撤回直接进入删除集并写 tombstone | `src/massmatch/mass_editions/reconcile.py` | `tests/test_combinations.py::TestPairCombinations::test_catalog_revision_rejudges_pair_recall_and_preference` |
 
 变动的完整示例在 `sample_data/certificate-feed.json`。依次执行登记、发布、正常查询、线上事件、退化查询、增量发布及回滚，由 `demo` 在独立台账重放。

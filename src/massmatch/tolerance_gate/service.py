@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from math import isfinite
 
 from .contracts import Decision, WeightLexicon
-from .gate_rules import evaluate, certificate_measure, verify_need, certificate_disposition
+from .gate_rules import evaluate, evaluate_pairs, certificate_measure, verify_need, certificate_disposition
 from ..primitives import Problem
 
 
@@ -21,6 +21,7 @@ def decide(retrieval, live, frame, intent):
     requirements = WeightLexicon.read(intent.facts)
     verify_need(requirements)
     evaluated = evaluate(retrieval.hits, requirements, frame, live.states, intent)
+    pair_allowed, pair_withheld = evaluate_pairs(retrieval.combinations, requirements, frame)
     evaluated = tuple(evaluated)
     expected = {hit.row['key'] for hit in retrieval.hits}
     seen = {entry.hit.row['key'] for entry in evaluated}
@@ -29,7 +30,14 @@ def decide(retrieval, live, frame, intent):
     for entry in evaluated:
         if entry.hit.edition != retrieval.edition or not isfinite(entry.value):
             raise RuntimeError('decision issued with inconsistent search evidence')
-    allowed = tuple(replace(entry,details={**entry.details,**certificate_measure(entry.hit,requirements,frame)})
-                    for entry in evaluated if entry.eligible)
-    withheld = tuple(entry for entry in evaluated if not entry.eligible)
-    return ServiceResult(retrieval.edition, live.sequence, allowed, withheld, certificate_disposition(requirements,allowed,withheld))
+    for entry in pair_allowed:
+        if entry.hit.edition != retrieval.edition or not isfinite(entry.value):
+            raise RuntimeError('pair decision issued with inconsistent search evidence')
+    allowed_singles = tuple(replace(entry,details={**entry.details,**certificate_measure(entry.hit,requirements,frame)})
+                            for entry in evaluated if entry.eligible)
+    withheld_singles = tuple(entry for entry in evaluated if not entry.eligible)
+    # A single compliant weight is always preferred: it saves one handling cycle versus a pair.
+    allowed = allowed_singles + tuple(pair_allowed)
+    withheld = withheld_singles + tuple(pair_withheld)
+    return ServiceResult(retrieval.edition, live.sequence, allowed, withheld,
+                         certificate_disposition(requirements, allowed, withheld))

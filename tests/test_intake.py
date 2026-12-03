@@ -56,6 +56,6 @@ class TestIntake(Workspace):
 
     def test_unusable_supplier_row_is_isolated(self):
         reply = self.stage(self.case['feed']['rows'])
-        self.assertEqual(reply['accepted'],6)
-        self.assertEqual([entry['line'] for entry in reply['quarantine']],[7,8,9,10])
+        self.assertEqual(reply['accepted'],8)
+        self.assertEqual([entry['line'] for entry in reply['quarantine']],[9,10,11,12])
         self.assertEqual(reply['quarantine'][1]['error'],'FOREIGN_MARKET')

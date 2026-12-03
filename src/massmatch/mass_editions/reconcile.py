@@ -16,11 +16,15 @@ def apply_changes(previous, incoming):
         input_rev = proposed['revision']
         if current_rev != input_rev:
             if input_rev < current_rev:
-                raise Problem('STALE_SOURCE_REVISION',identifier,409)
+                raise Problem('STALE_SOURCE_REVISION', identifier, 409)
             continue
-        matches_delete = identifier in cancellations and deleted_at == input_rev
+        is_cancellation = identifier in cancellations
+        if is_cancellation and previous_row is not None and previous_row['revision'] == input_rev:
+            # A bare withdrawal of the currently published revision removes the row below.
+            continue
+        matches_delete = is_cancellation and deleted_at == input_rev
         if proposed != previous_row and not matches_delete:
-            raise Problem('EDITION_RECORD_CONFLICT',identifier,409)
+            raise Problem('EDITION_RECORD_CONFLICT', identifier, 409)
         unchanged.add(identifier)
     added = additions.keys()-unchanged
     cancelled = cancellations.keys()-unchanged

@@ -63,7 +63,8 @@ def inspect_certificates(recent):
 
     marks, expiry, denied = {}, {}, 0
     for verdict in recent:
-        denied += verdict['filters'].get('TOLERANCE_UNPROVEN', 0)
+        filters = verdict['filters']
+        denied += filters.get('TOLERANCE_UNPROVEN', 0) + filters.get('COMBINATION_TOLERANCE_UNPROVEN', 0)
         for replacement in verdict['rows']:
             proof = replacement['details']
             group = str(proof['nominal_mg']) + '/' + proof['certified_grade']

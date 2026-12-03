@@ -1,5 +1,6 @@
 from functools import lru_cache
 from .contracts import Hit, Retrieval, visible_listing
+from .combinations import build_pairs
 from .postings import Postings, domain_lane, rank_fuse
 from ..primitives import Problem, decode, stable
 
@@ -24,6 +25,7 @@ def retrieve(intent, edition, frame, live):
     indexed = collect(intent,edition,frame,live)
     lanes = dict(lexical={},prefix={},domain={})
     results = []
+    evidence = {}
     if indexed and intent.positive:
         index = _index(edition.stamp,stable(indexed))
         permitted = index.eligible(intent.excluded)
@@ -34,5 +36,9 @@ def retrieve(intent, edition, frame, live):
         fused = rank_fuse(lanes,max(16,frame.size*4))
         for name,(rating,paths) in sorted(fused.items(),key=lambda pair:(-pair[1][0],pair[0])):
             match = index.matched(name,intent.positive)
+            evidence[name] = match
             results.append(Hit(index.documents[name],rating,paths,match,edition.number))
-    return Retrieval(edition.number,edition.stamp,tuple(results),len(indexed),{name:len(scores) for name,scores in lanes.items()})
+    pairs = build_pairs(indexed, intent, edition.number, evidence) if indexed and intent.positive else ()
+    route_counts = {name: len(scores) for name, scores in lanes.items()}
+    route_counts['domain_pair'] = len(pairs)
+    return Retrieval(edition.number,edition.stamp,tuple(results),len(indexed),route_counts,pairs)

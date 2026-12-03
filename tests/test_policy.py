@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+from massmatch.bench_lookup.contracts import CombinationHit
 from massmatch.mass_editions.service import head
 from massmatch.weight_lexicon.service import prepare
 from massmatch.bench_lookup.service import retrieve
@@ -7,6 +8,10 @@ from massmatch.tolerance_gate.service import decide
 from massmatch.certificate_events.service import snapshot
 from massmatch.primitives import Problem, RequestFrame
 from tests import Workspace
+
+
+def hit_key(hit):
+    return hit.key if isinstance(hit, CombinationHit) else hit.row['key']
 
 
 class TestDecision(Workspace):
@@ -49,17 +54,24 @@ class TestDecision(Workspace):
         for event in self.case['after']:
             self.desk.update(event)
         after,_=self.choose(at=self.at+90)
-        evidence = [(r.hit.row['key'],r.reason,r.details) for r in after.allowed]
-        previous = [(r.hit.row['key'],r.reason,r.details) for r in before.allowed]
+        evidence = [(hit_key(r.hit),r.reason,r.details) for r in after.allowed]
+        previous = [(hit_key(r.hit),r.reason,r.details) for r in before.allowed]
         self.assertNotEqual(evidence,previous)
-        self.assertEqual(after.allowed, ())
+        # The block retires desk-a; any surviving offer must not reference the blocked weight,
+        # including as a member of a two-weight combination.
+        surviving = {name for name, _reason, _details in evidence}
+        self.assertNotIn('desk-a', surviving)
+        for decision in after.allowed:
+            if isinstance(decision.hit, CombinationHit):
+                self.assertNotIn('desk-a', decision.details['members'])
 
     def test_each_candidate_has_exactly_one_disposition(self):
         self.install_catalog()
         self.install_observations()
         choices, supply=self.choose()
-        accepted=[entry.hit.row['key'] for entry in (*choices.allowed,*choices.withheld)]
-        self.assertCountEqual(accepted,[hit.row['key'] for hit in supply.hits])
+        accepted=[hit_key(entry.hit) for entry in (*choices.allowed,*choices.withheld)]
+        expected=[hit.row['key'] for hit in supply.hits] + [combo.key for combo in supply.combinations]
+        self.assertCountEqual(accepted,expected)
         self.assertTrue(all(hit.hit.edition==1 for hit in choices.allowed))
 
     def test_rejects_unknown_request_facts(self):

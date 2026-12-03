@@ -11,12 +11,26 @@ class Hit:
 
 
 @dataclass(frozen=True)
+class CombinationHit:
+    members: tuple[Hit, Hit]
+    edition: int
+    routes: tuple[str, ...] = ('domain',)
+    score: float = 0.0
+    overlap: tuple[str, ...] = ()
+
+    @property
+    def key(self):
+        return '+'.join(member.row['key'] for member in self.members)
+
+
+@dataclass(frozen=True)
 class Retrieval:
     edition: int
     stamp: str
     hits: tuple[Hit, ...]
     pool_size: int
     route_counts: dict
+    combinations: tuple[CombinationHit, ...] = ()
 
 
 def visible_listing(row, actor, instant, signal):

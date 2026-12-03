@@ -52,3 +52,14 @@
 本服务使用 `按字段加权的 BM25F` 文本检索和 `prefix` 辅助路径。每路先确定名次，再加总 `1 / (28 + rank)`。无权限和已停用记录不进入倒排集合。授权变动以当前时间和请求时间中较晚的时间核验，特征观测仍读取请求时点。每个返回结果附业务判定理由、来源和对象修订号。`metrics.considered` 等于 `eligible + withheld`，`rendered` 受结果数量上限约束。
 
 `status=insufficient_evidence` 表示没有可返回的业务结果。常见请求错误包括 `OBJECT_REQUIRED`、`REQUEST_ID_CONFLICT`、`EDITION_ADVANCED`。写请求和读取发布状态要求配置的操作员令牌，匿名查询只能使用读者权限，不能承接其他查询的会话上下文。
+
+## 单枚与两枚组合
+
+询单按名义值同时召回两类可替换方案，清单在每条结果上以 `composition` 标注 `single` 或 `pair`：
+
+- **单枚**：`nominal_mg` 恰好等于询单名义值。
+- **两枚组合**：两枚**不同**且各自具有本次文本检索证据的在目砝码，名义值之和等于询单名义值。组合键以 `+` 连接两枚成员键，`members` 给出成员清单。
+
+两类方案都通过同一套等级、材料与检定核验。组合的累计误差按 `Σ(|bias_mg| + uncertainty_mg)` 计算，扩展不确定度计入每个成员；累计误差超过 `max_error_mg` 时以 `COMBINATION_TOLERANCE_UNPROVEN` 拒绝，不进入清单。任一成员停用、对当前身份失去查询权限或检定到期（`cert_end <= at` 的半开区间），整组退出。组合在 `retrieval_paths.domain_pair` 单独计数，随版号与信号快照整体重建，目录补进等值单枚或撤回旧码后多路召回与首选同步改判。
+
+单枚与组合都合规时，单枚因少一次取放而列为首选：排序后的第一枚结果带 `preferred=true` 且 `composition=single`，其余结果 `preferred=false`；没有任何单枚命中时不存在首选（`business_result.preferred_key` 为 `null`）。`metrics` 以 `single_offers`、`pair_offers`、`pair_candidates` 分别统计合规单枚数、合规组合数与召回的组合候选数。

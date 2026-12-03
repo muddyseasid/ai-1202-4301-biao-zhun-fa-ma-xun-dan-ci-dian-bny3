@@ -1,6 +1,7 @@
 from decimal import Decimal, DecimalException
 
 from .contracts import allow, refuse
+from ..bench_lookup.contracts import CombinationHit
 from ..primitives import Problem
 
 
@@ -54,6 +55,63 @@ def evaluate(hits, requirements, frame, states, intent):
     return approved + rejected
 
 
+def _member_eligibility(row, requested, required_grade, requirements, frame):
+    fields = row['fields']
+    try:
+        grade = rank_of(fields['grade'])
+    except Problem:
+        return 'CERTIFICATE_GRADE_UNKNOWN', None
+    if fields['nominal_mg'] >= requested or fields['nominal_mg'] <= 0 or grade > required_grade:
+        return 'GRADE_OR_NOMINAL_MISMATCH', None
+    if fields['cert_end'] <= frame.at or fields['material'] not in requirements.materials:
+        return 'CERTIFICATE_OR_MATERIAL_INELIGIBLE', None
+    error = abs(Decimal(str(fields['bias_mg']))) + Decimal(str(fields['uncertainty_mg']))
+    return None, error
+
+
+def evaluate_pairs(combinations, requirements, frame):
+    """Two-weight equivalents: the whole set exits if any member is unusable; cumulative error must fit."""
+    requested = milligrams(requirements.nominal_g)
+    tolerance = Decimal(str(requirements.max_error_mg))
+    required_grade = rank_of(requirements.grade)
+    approved, rejected = [], []
+    for combo in combinations:
+        members = tuple(part.row for part in combo.members)
+        if members[0]['key'] == members[1]['key'] or \
+                members[0]['fields']['nominal_mg'] + members[1]['fields']['nominal_mg'] != requested:
+            rejected.append(refuse(combo, 'GRADE_OR_NOMINAL_MISMATCH'))
+            continue
+        member_errors = []
+        reason = None
+        for member in members:
+            fault, error = _member_eligibility(member, requested, required_grade, requirements, frame)
+            if fault is not None:
+                reason = fault
+                break
+            member_errors.append((member, error))
+        if reason is not None:
+            rejected.append(refuse(combo, reason))
+            continue
+        cumulative = sum((error for _, error in member_errors), Decimal('0'))
+        if cumulative > tolerance:
+            rejected.append(refuse(combo, 'COMBINATION_TOLERANCE_UNPROVEN', upper_error_mg=str(cumulative)))
+            continue
+        margin = tolerance - cumulative
+        weakest_grade = max((member['fields']['grade'] for member in members),
+                            key=lambda label: rank_of(label))
+        earliest_cert = min(member['fields']['cert_end'] for member in members)
+        approved.append(allow(combo, 'CERTIFIED_PAIR', float(margin),
+                              nominal_mg=requested, certified_grade=weakest_grade,
+                              upper_error_mg=str(cumulative), tolerance_margin_mg=str(margin),
+                              certificate_valid_until=earliest_cert,
+                              members=[member['key'] for member in members],
+                              member_nominal_mg=[member['fields']['nominal_mg'] for member in members],
+                              member_errors_mg=[str(error) for _, error in member_errors]))
+    approved.sort(key=lambda entry: (-entry.value, entry.details['certificate_valid_until'] * -1,
+                                     entry.hit.key))
+    return approved, rejected
+
+
 
 def certificate_measure(hit, requirements, frame):
     """Certified expanded uncertainty and absolute error are considered together."""
@@ -83,17 +141,23 @@ def certificate_disposition(requirements, confirmed, excluded):
         'maximum_uncertainty_budget': requirements.max_error_mg,
         'requested_mark': requirements.nominal_g,
     }
-    effects = {reason:0 for reason in ('CERTIFICATE_OR_MATERIAL_INELIGIBLE', 'TOLERANCE_UNPROVEN')}
+    tracked = ('CERTIFICATE_OR_MATERIAL_INELIGIBLE', 'TOLERANCE_UNPROVEN',
+               'COMBINATION_TOLERANCE_UNPROVEN')
+    effects = {reason: 0 for reason in tracked}
     measurements = {}
     for decision in confirmed:
         part = decision.details.get('tolerance_margin_mg')
         if part is not None:
-            measurements[decision.hit.row['key']] = part
+            name = decision.hit.key if isinstance(decision.hit, CombinationHit) else decision.hit.row['key']
+            measurements[name] = part
     for deferred in excluded:
         restriction = deferred.reason
         if restriction in effects:
             effects[restriction] += 1
     review['dispositions'] = effects
     review['observed_tolerance_margin_mg'] = measurements
-    review['material_checks_complete'] = all(item.hit.row['revision']>0 for item in confirmed)
-    return {'milligrams':review}
+    review['material_checks_complete'] = all(
+        max(member.row['revision'] for member in decision.hit.members) > 0
+        if isinstance(decision.hit, CombinationHit) else decision.hit.row['revision'] > 0
+        for decision in confirmed)
+    return {'milligrams': review}

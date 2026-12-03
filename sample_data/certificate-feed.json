@@ -122,6 +122,56 @@
           "reader",
           "reviewer"
         ],
+        "body": "5克不锈钢组合砝码，证书列示修正量和扩展不确定度，可两枚凑成10克。",
+        "closes": 1796205600,
+        "fields": {
+          "bias_mg": 0.03,
+          "cert_end": 1796184000,
+          "grade": "F1",
+          "material": "inox",
+          "nominal_mg": 5000,
+          "uncertainty_mg": 0.02
+        },
+        "group": "north",
+        "key": "desk-5g-a",
+        "label": "F1级5克组合件",
+        "market": "station",
+        "opens": 1796173200,
+        "revision": 1,
+        "tags": [
+          "不锈钢砝码"
+        ]
+      },
+      {
+        "audience": [
+          "reader",
+          "reviewer"
+        ],
+        "body": "5克不锈钢组合砝码，证书列示修正量和扩展不确定度，可两枚凑成10克。",
+        "closes": 1796205600,
+        "fields": {
+          "bias_mg": -0.04,
+          "cert_end": 1796184000,
+          "grade": "F1",
+          "material": "inox",
+          "nominal_mg": 5000,
+          "uncertainty_mg": 0.02
+        },
+        "group": "north",
+        "key": "desk-5g-b",
+        "label": "F1级5克组合件",
+        "market": "station",
+        "opens": 1796173200,
+        "revision": 1,
+        "tags": [
+          "不锈钢砝码"
+        ]
+      },
+      {
+        "audience": [
+          "reader",
+          "reviewer"
+        ],
         "body": "砝码 10克，证书列示修正量和扩展不确定度。工作面为抛光不锈钢。",
         "closes": 1796205600,
         "fields": {
@@ -132,7 +182,7 @@
           "nominal_mg": 10000,
           "uncertainty_mg": 0.04
         },
-        "group": "scheduled",
+        "group": "north",
         "key": "early-proof",
         "label": "F1级10克待生效",
         "market": "station",
